@@ -38,9 +38,9 @@ class FlattenedDistributionPomTest extends AbstractFSCrawlerTestCase {
 
     @Test
     void flattenedPomIsSelfContained() throws Exception {
-        Path flattenedPom = Path.of(".flattened-pom.xml");
+        Path flattenedPom = Path.of("target", ".flattened-pom.xml");
         assertThat(flattenedPom)
-                .as("flatten-maven-plugin must write .flattened-pom.xml during process-resources")
+                .as("flatten-maven-plugin must write target/.flattened-pom.xml during process-resources")
                 .exists();
 
         String xml = Files.readString(flattenedPom);
