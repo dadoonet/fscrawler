@@ -20,8 +20,6 @@
  */
 package fr.pilato.elasticsearch.crawler.fs.cli;
 
-import com.beust.jcommander.JCommander;
-import com.beust.jcommander.Parameter;
 import fr.pilato.elasticsearch.crawler.fs.FsCrawlerImpl;
 import fr.pilato.elasticsearch.crawler.fs.beans.FsCrawlerCheckpointFileHandler;
 import fr.pilato.elasticsearch.crawler.fs.beans.FsJobFileHandler;
@@ -55,6 +53,10 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.filter.LevelMatchFilter;
 import org.apache.logging.log4j.core.filter.LevelRangeFilter;
 import org.awaitility.Awaitility;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 
 /** Main entry point to launch FsCrawler */
 public class FsCrawlerCli {
@@ -69,16 +71,19 @@ public class FsCrawlerCli {
     private static final Logger logger = LogManager.getLogger();
     private static RestServer restServer;
 
+    @Command(name = "fscrawler")
     @SuppressWarnings("CanBeFinal")
     public static class FsCrawlerCommand {
-        @Parameter(description = "The job name to run. If not specified, fscrawler is used as the job name.")
+        @Parameters(
+                arity = "0..*",
+                description = "The job name to run. If not specified, fscrawler is used as the job name.")
         List<String> jobName;
 
-        @Parameter(names = "--config_dir", description = "Config directory. Default to ~/.fscrawler")
+        @Option(names = "--config_dir", description = "Config directory. Default to ~/.fscrawler")
         String configDir = null;
 
         /** @deprecated since 3.0, use {@code FS_JAVA_OPTS="-Delasticsearch.api-key"} instead */
-        @Parameter(
+        @Option(
                 names = "--api_key",
                 description = "Elasticsearch api key. (Deprecated - use "
                         + "FS_JAVA_OPTS=\"-Delasticsearch.api-key\" instead)")
@@ -86,54 +91,54 @@ public class FsCrawlerCli {
         String apiKey = null;
 
         /** @deprecated since 3.0, use {@code FS_JAVA_OPTS="-Delasticsearch.api-key"} instead */
-        @Parameter(
+        @Option(
                 names = "--username",
                 description = "Elasticsearch username. (Deprecated - use "
                         + "FS_JAVA_OPTS=\"-Delasticsearch.api-key\" instead)")
         @Deprecated(since = "3.0", forRemoval = true)
         String username = null;
 
-        @Parameter(names = "--loop", description = "Number of scan loop before exiting.")
+        @Option(names = "--loop", description = "Number of scan loop before exiting.")
         Integer loop = -1;
 
-        @Parameter(
+        @Option(
                 names = "--restart",
                 description = "Restart fscrawler job like if it never ran before. "
                         + "This does not clean elasticsearch indices.")
         boolean restart = false;
 
-        @Parameter(names = "--rest", description = "Start REST Layer")
+        @Option(names = "--rest", description = "Start REST Layer")
         boolean rest = false;
 
-        @Parameter(
+        @Option(
                 names = "--upgrade",
                 description = "Upgrade elasticsearch indices from one old version to the last version.")
         boolean upgrade = false;
 
-        @Parameter(names = "--setup", description = "Setup FSCrawler and associated services for a given job name.")
+        @Option(names = "--setup", description = "Setup FSCrawler and associated services for a given job name.")
         boolean setup = false;
 
-        @Parameter(names = "--list", description = "List FSCrawler jobs if any.")
+        @Option(names = "--list", description = "List FSCrawler jobs if any.")
         boolean list = false;
 
         /** @deprecated since 3.0, use {@code FS_JAVA_OPTS="-DLOG_LEVEL=debug"} instead */
         @Deprecated(since = "3.0", forRemoval = true)
-        @Parameter(
+        @Option(
                 names = "--debug",
                 description = "Debug mode (Deprecated - use FS_JAVA_OPTS=\"-DLOG_LEVEL=debug\" instead)")
         boolean debug = false;
 
         /** @deprecated since 3.0, use {@code FS_JAVA_OPTS="-DLOG_LEVEL=trace"} instead */
         @Deprecated(since = "3.0", forRemoval = true)
-        @Parameter(
+        @Option(
                 names = "--trace",
                 description = "Trace mode (Deprecated - use FS_JAVA_OPTS=\"-DLOG_LEVEL=trace\" instead)")
         boolean trace = false;
 
-        @Parameter(names = "--silent", description = "Silent mode")
+        @Option(names = "--silent", description = "Silent mode")
         boolean silent = false;
 
-        @Parameter(names = "--help", description = "display current help", help = true)
+        @Option(names = "--help", description = "display current help", usageHelp = true)
         boolean help;
     }
 
@@ -162,16 +167,16 @@ public class FsCrawlerCli {
     }
 
     static FsCrawlerCommand commandParser(String[] args) {
-        FsCrawlerCommand commands = new FsCrawlerCommand();
-        JCommander jCommander = new JCommander(commands);
-        jCommander.parse(args);
+        FsCrawlerCommand command = new FsCrawlerCommand();
+        CommandLine commandLine = new CommandLine(command);
+        CommandLine.ParseResult result = commandLine.parseArgs(args);
 
-        if (commands.help) {
-            jCommander.usage();
+        if (result.isUsageHelpRequested()) {
+            commandLine.usage(System.out);
             return null;
         }
 
-        return commands;
+        return command;
     }
 
     static void changeLoggerContext(FsCrawlerCommand command) {
