@@ -26,6 +26,7 @@ import fr.pilato.elasticsearch.crawler.fs.beans.Doc;
 import fr.pilato.elasticsearch.crawler.fs.framework.FsCrawlerUtil;
 import fr.pilato.elasticsearch.crawler.fs.framework.JsonUtil;
 import fr.pilato.elasticsearch.crawler.fs.framework.bulk.FsCrawlerBulkResponse;
+import fr.pilato.elasticsearch.crawler.fs.settings.BulkOperation;
 import fr.pilato.elasticsearch.crawler.fs.settings.FsSettings;
 import fr.pilato.elasticsearch.crawler.fs.settings.FsSettingsLoader;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
@@ -49,6 +50,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -246,6 +248,50 @@ class ElasticsearchClientIT extends AbstractFSCrawlerTestCase {
         }
 
         logger.info("✅ End of test [{}] with [{}] as the crawler name", jobName, getCrawlerName());
+    }
+
+    @Test
+    void bulkUpdatePreservesMetadataAndCreatesMissingDocuments() throws Exception {
+        createIndex();
+        String index = getCrawlerName() + FsCrawlerUtil.INDEX_SUFFIX_DOCS;
+        String id = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12);
+        String missingId = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 13);
+        String original = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 10);
+        String updated = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 20);
+        String metadata = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 8);
+        FsSettings settings = FsSettingsLoader.load();
+        settings.getElasticsearch().setUrls(List.of(testClusterUrl));
+        settings.getElasticsearch().setSslVerification(false);
+        settings.getElasticsearch().setApiKey(testApiKey);
+        settings.getElasticsearch().setBulkOperation(BulkOperation.UPDATE);
+        try (ElasticsearchClient client = startClient(settings)) {
+            String seed = JsonUtil.serialize(Map.of("content", original, "custom", metadata));
+            client.indexSingle(index, id, seed, null);
+            client.index(index, id, new Doc(updated), null);
+            client.index(index, missingId, new Doc(original), null);
+            client.flushAndEnsureBulkSucceeded();
+
+            DocumentContext existing = JsonUtil.parseJsonAsDocumentContext(client.get(index, id).getSource());
+            Assertions.assertThat(existing.read("$.content", String.class)).isEqualTo(updated);
+            Assertions.assertThat(existing.read("$.custom", String.class)).isEqualTo(metadata);
+            DocumentContext created = JsonUtil.parseJsonAsDocumentContext(client.get(index, missingId).getSource());
+            Assertions.assertThat(created.read("$.content", String.class)).isEqualTo(original);
+        }
+    }
+
+    @Test
+    void defaultBulkIndexReplacesExistingDocument() throws Exception {
+        createIndex();
+        String index = getCrawlerName() + FsCrawlerUtil.INDEX_SUFFIX_DOCS;
+        String id = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12);
+        String content = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 20);
+        esClient.indexSingle(index, id, JsonUtil.serialize(Map.of("custom", content)), null);
+        esClient.indexRawJson(index, id, JsonUtil.serialize(Map.of("content", content)), null);
+        esClient.flushAndEnsureBulkSucceeded();
+
+        DocumentContext source = JsonUtil.parseJsonAsDocumentContext(esClient.get(index, id).getSource());
+        Map<String, Object> fields = source.json();
+        Assertions.assertThat(fields).containsEntry("content", content).doesNotContainKey("custom");
     }
 
     @Test

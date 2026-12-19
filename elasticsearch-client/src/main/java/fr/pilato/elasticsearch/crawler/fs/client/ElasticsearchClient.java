@@ -739,13 +739,15 @@ public class ElasticsearchClient implements IElasticsearchClient {
     }
 
     /**
-     * Chooses {@link ElasticsearchCreateOperation} or {@link ElasticsearchIndexOperation} from
-     * {@code elasticsearch.bulk_operation}. Resolved once at client construction because the setting is immutable for
-     * the life of the client. Unset values fall back to {@code index}.
+     * Chooses the write operation from {@code elasticsearch.bulk_operation} at client construction.
+     * Unset values fall back to {@code index}.
      */
     private static InsertOperationFactory insertOperationFactory(BulkOperation bulkOperation) {
         if (bulkOperation == BulkOperation.CREATE) {
             return ElasticsearchCreateOperation::new;
+        }
+        if (bulkOperation == BulkOperation.UPDATE) {
+            return ElasticsearchUpdateOperation::new;
         }
         return ElasticsearchIndexOperation::new;
     }
