@@ -739,8 +739,8 @@ public class ElasticsearchClient implements IElasticsearchClient {
     }
 
     /**
-     * Chooses the write operation from {@code elasticsearch.bulk_operation} at client construction.
-     * Unset values fall back to {@code index}.
+     * Chooses the write operation from {@code elasticsearch.bulk_operation} at client construction. Unset values fall
+     * back to {@code index}.
      */
     private static InsertOperationFactory insertOperationFactory(BulkOperation bulkOperation) {
         if (bulkOperation == BulkOperation.CREATE) {

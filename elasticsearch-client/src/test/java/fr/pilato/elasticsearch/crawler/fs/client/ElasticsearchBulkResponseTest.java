@@ -42,7 +42,8 @@ class ElasticsearchBulkResponseTest extends AbstractFSCrawlerTestCase {
 
         Assertions.assertThat(bulkResponse.hasFailures()).isTrue();
         Assertions.assertThat(bulkResponse.getItems().get(0).isFailed()).isTrue();
-        Assertions.assertThat(bulkResponse.getItems().get(0).getFailureMessage()).isEqualTo("version conflict");
+        Assertions.assertThat(bulkResponse.getItems().get(0).getFailureMessage())
+                .isEqualTo("version conflict");
     }
 
     @Test

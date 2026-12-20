@@ -271,10 +271,12 @@ class ElasticsearchClientIT extends AbstractFSCrawlerTestCase {
             client.index(index, missingId, new Doc(original), null);
             client.flushAndEnsureBulkSucceeded();
 
-            DocumentContext existing = JsonUtil.parseJsonAsDocumentContext(client.get(index, id).getSource());
+            DocumentContext existing =
+                    JsonUtil.parseJsonAsDocumentContext(client.get(index, id).getSource());
             Assertions.assertThat(existing.read("$.content", String.class)).isEqualTo(updated);
             Assertions.assertThat(existing.read("$.custom", String.class)).isEqualTo(metadata);
-            DocumentContext created = JsonUtil.parseJsonAsDocumentContext(client.get(index, missingId).getSource());
+            DocumentContext created = JsonUtil.parseJsonAsDocumentContext(
+                    client.get(index, missingId).getSource());
             Assertions.assertThat(created.read("$.content", String.class)).isEqualTo(original);
         }
     }
@@ -289,7 +291,8 @@ class ElasticsearchClientIT extends AbstractFSCrawlerTestCase {
         esClient.indexRawJson(index, id, JsonUtil.serialize(Map.of("content", content)), null);
         esClient.flushAndEnsureBulkSucceeded();
 
-        DocumentContext source = JsonUtil.parseJsonAsDocumentContext(esClient.get(index, id).getSource());
+        DocumentContext source =
+                JsonUtil.parseJsonAsDocumentContext(esClient.get(index, id).getSource());
         Map<String, Object> fields = source.json();
         Assertions.assertThat(fields).containsEntry("content", content).doesNotContainKey("custom");
     }
