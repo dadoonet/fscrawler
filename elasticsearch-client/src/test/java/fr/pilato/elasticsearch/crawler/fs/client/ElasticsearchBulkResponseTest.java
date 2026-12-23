@@ -28,6 +28,25 @@ import org.junit.jupiter.api.Test;
 class ElasticsearchBulkResponseTest extends AbstractFSCrawlerTestCase {
 
     @Test
+    void updateConflictIsAFailure() {
+        String index = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 8);
+        String id = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12);
+        String response = """
+                {"errors":true,"items":[{"update":{
+                  "_index":"%s","_id":"%s","status":409,
+                  "error":{"type":"version_conflict_engine_exception","reason":"version conflict"}
+                }}]}
+                """.formatted(index, id);
+
+        ElasticsearchBulkResponse bulkResponse = new ElasticsearchBulkResponse(response);
+
+        Assertions.assertThat(bulkResponse.hasFailures()).isTrue();
+        Assertions.assertThat(bulkResponse.getItems().get(0).isFailed()).isTrue();
+        Assertions.assertThat(bulkResponse.getItems().get(0).getFailureMessage())
+                .isEqualTo("version conflict");
+    }
+
+    @Test
     void createConflictIsNotTreatedAsFailure() {
         String response = """
                 {

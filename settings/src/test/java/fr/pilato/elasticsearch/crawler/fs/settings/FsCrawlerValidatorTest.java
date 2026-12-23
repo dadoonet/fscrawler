@@ -20,6 +20,7 @@
  */
 package fr.pilato.elasticsearch.crawler.fs.settings;
 
+import com.carrotsearch.randomizedtesting.jupiter.RandomizedTest;
 import fr.pilato.elasticsearch.crawler.fs.framework.FsCrawlerUtil;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
 import java.util.List;
@@ -31,6 +32,19 @@ import org.junit.jupiter.api.Test;
 @SuppressWarnings("removal")
 class FsCrawlerValidatorTest extends AbstractFSCrawlerTestCase {
     private static final Logger logger = LogManager.getLogger();
+
+    @Test
+    void updateRejectsIngestPipeline() {
+        FsSettings settings = FsSettingsLoader.load();
+        settings.getElasticsearch().setBulkOperation(BulkOperation.UPDATE);
+        Assertions.assertThat(FsCrawlerValidator.validateSettings(logger, settings))
+                .isFalse();
+
+        String pipeline = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 8);
+        settings.getElasticsearch().setPipeline(pipeline);
+        Assertions.assertThat(FsCrawlerValidator.validateSettings(logger, settings))
+                .isTrue();
+    }
 
     @Test
     void passwordSidecarExcludesMerged() {
