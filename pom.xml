@@ -550,9 +550,9 @@
 
             <!-- For CLI -->
             <dependency>
-                <groupId>com.beust</groupId>
-                <artifactId>jcommander</artifactId>
-                <version>1.82</version>
+                <groupId>info.picocli</groupId>
+                <artifactId>picocli</artifactId>
+                <version>4.7.7</version>
             </dependency>
 
             <!-- For REST Server -->
