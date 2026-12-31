@@ -63,31 +63,31 @@
         <elasticsearch9.version>9.5.2</elasticsearch9.version>
         <elasticsearch8.version>8.19.5</elasticsearch8.version>
         <elasticsearch7.version>7.17.29</elasticsearch7.version>
-        <elasticsearch.version>9.5.6</elasticsearch.version>
+        <elasticsearch.version>9.6.0</elasticsearch.version>
 
         <pl4j.version>3.16.1</pl4j.version>
 
         <gestalt.version>0.39.0</gestalt.version>
         <snakeyaml.version>2.7</snakeyaml.version>
 
-        <tika.version>4.2.0</tika.version>
-        <jackson.version>3.3.0</jackson.version>
+        <tika.version>4.3.0</tika.version>
+        <jackson.version>3.3.1</jackson.version>
         <!--
             Jackson 2.x is still pulled transitively by Tika (jackson-databind). Pin it to a patched
             release (2.22.0 is outside the vulnerable range of CVE-2026-54512 / CVE-2026-54513, fixed in
             2.21.4) via the jackson-bom import below. Also used by the Spotless plugin (its own classpath).
         -->
-        <jackson2.version>2.23.0</jackson2.version>
+        <jackson2.version>2.23.1</jackson2.version>
         <jsonpath.version>3.0.0</jsonpath.version>
         <log4j.version>2.26.1</log4j.version>
         <jersey.version>4.0.3</jersey.version>
-        <httpcore5.version>5.4.4</httpcore5.version>
-        <httpclient5.version>5.6.5</httpclient5.version>
+        <httpcore5.version>5.5.1</httpcore5.version>
+        <httpclient5.version>5.7</httpclient5.version>
         <jsoup.version>1.24.1</jsoup.version>
         <!-- Because of CVE-2024-29857 - this comes from Tika 2.9.2.
              Keep the whole BC jdk18on family aligned: mixing versions
              (e.g. bcprov 1.85 + bcutil 1.84) breaks provider init. -->
-        <bouncycastle.version>1.86</bouncycastle.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
 
         <!-- For FSCrawler S3 plugin -->
         <minio.version>9.0.4</minio.version>
@@ -95,7 +95,7 @@
         <!-- Tests -->
         <junit.version>6.1.3</junit.version>
         <randomizedtesting.version>0.4.0</randomizedtesting.version>
-        <mockito.version>5.24.0</mockito.version>
+        <mockito.version>5.25.0</mockito.version>
 
         <!-- Non Apache2 Compatible licenses -->
         <imageio.version>3.0.3</imageio.version>
@@ -138,7 +138,7 @@
         <ossindex.exclude/>
 
         <!-- OpenTelemetry API (instrumentation only; SDK provided by elastic-otel-javaagent at runtime) -->
-        <opentelemetry.version>1.68.0</opentelemetry.version>
+        <opentelemetry.version>1.69.1</opentelemetry.version>
         <!-- Elastic OTel javaagent bundled in distribution/external/ -->
         <elastic.otel.agent.version>1.14.0</elastic.otel.agent.version>
 
@@ -312,7 +312,7 @@
             <dependency>
                 <groupId>com.squareup.okio</groupId>
                 <artifactId>okio-jvm</artifactId>
-                <version>3.18.2</version>
+                <version>3.19.0</version>
             </dependency>
 
             <dependency>
@@ -400,7 +400,7 @@
             <dependency>
                 <groupId>jakarta.xml.bind</groupId>
                 <artifactId>jakarta.xml.bind-api</artifactId>
-                <version>4.0.5</version>
+                <version>4.0.6</version>
             </dependency>
             <dependency>
                 <groupId>javax.xml.bind</groupId>
@@ -507,14 +507,14 @@
             <dependency>
                 <groupId>joda-time</groupId>
                 <artifactId>joda-time</artifactId>
-                <version>2.15.1</version>
+                <version>2.15.2</version>
             </dependency>
 
             <!-- Because of CVE-2024-7254 - this comes from Tika 2.9.2 -->
             <dependency>
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
-                <version>4.36.2</version>
+                <version>4.37.1</version>
             </dependency>
 
             <!-- For Language detection -->
@@ -527,7 +527,7 @@
             <dependency>
                 <groupId>org.apache.sshd</groupId>
                 <artifactId>sshd-sftp</artifactId>
-                <version>2.20.1</version>
+                <version>2.21.0</version>
             </dependency>
 
             <!-- Dependency for parsing remote ftp directory -->
@@ -684,7 +684,7 @@
             <dependency>
                 <groupId>org.jetbrains.kotlin</groupId>
                 <artifactId>kotlin-stdlib</artifactId>
-                <version>2.4.21</version>
+                <version>2.5.0</version>
             </dependency>
 
             <!-- Transitive dep issue:
@@ -702,7 +702,7 @@
             <dependency>
                 <groupId>org.awaitility</groupId>
                 <artifactId>awaitility</artifactId>
-                <version>4.3.0</version>
+                <version>4.4.1</version>
             </dependency>
 
             <!-- OpenTelemetry BOM — API only; SDK/agent injected at runtime by elastic-otel-javaagent -->
@@ -787,7 +787,7 @@
             <dependency>
                 <groupId>org.wiremock</groupId>
                 <artifactId>wiremock-standalone</artifactId>
-                <version>3.13.2</version>
+                <version>3.13.3</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -810,7 +810,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-help-plugin</artifactId>
-                    <version>3.5.2</version>
+                    <version>3.6.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -828,7 +828,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>versions-maven-plugin</artifactId>
-                    <version>2.25.1</version>
+                    <version>2.26.0</version>
                     <configuration>
                         <generateBackupPoms>false</generateBackupPoms>
                     </configuration>
@@ -849,7 +849,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.6.1</version>
+                    <version>3.7.0</version>
                     <configuration>
                         <failIfNoTests>false</failIfNoTests>
                         <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
@@ -962,7 +962,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.7.0</version>
+                    <version>3.8.0</version>
                     <configuration>
                         <rules>
                             <requireJavaVersion>
@@ -1005,7 +1005,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>flatten-maven-plugin</artifactId>
-                    <version>1.9.0</version>
+                    <version>1.10.2</version>
                 </plugin>
                 <plugin>
                     <groupId>org.sonatype.central</groupId>
@@ -1029,12 +1029,12 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-source-plugin</artifactId>
-                    <version>3.4.0</version>
+                    <version>3.5.0</version>
                 </plugin>
                 <plugin>
                     <groupId>com.diffplug.spotless</groupId>
                     <artifactId>spotless-maven-plugin</artifactId>
-                    <version>3.11.0</version>
+                    <version>3.12.0</version>
                     <configuration>
                         <!-- optional: limit format enforcement to just the files changed by this feature branch -->
                         <ratchetFrom>origin/main</ratchetFrom>

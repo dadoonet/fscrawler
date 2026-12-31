@@ -20,15 +20,24 @@
  */
 package fr.pilato.elasticsearch.crawler.fs.tika;
 
+import com.carrotsearch.randomizedtesting.jupiter.RandomizedTest;
+import fr.pilato.elasticsearch.crawler.fs.settings.FsSettings;
+import fr.pilato.elasticsearch.crawler.fs.settings.FsSettingsLoader;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import org.apache.tika.config.TimeoutLimits;
+import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.pages.TextPolicy;
 import org.apache.tika.parser.pdf.PDFParser;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for {@link TikaInstance#mapPdfOcrStrategy(String)} and {@link TikaInstance#setPdfOcrStrategy(PDFParser,
- * String)}. These run without Tesseract installed, unlike the behavioural OCR tests in {@link TikaDocParserTest}.
+ * Unit tests for {@link TikaInstance}. These run without Tesseract installed, unlike the behavioural OCR tests in
+ * {@link TikaDocParserTest}.
  */
 class TikaInstanceTest extends AbstractFSCrawlerTestCase {
 
@@ -70,5 +79,57 @@ class TikaInstanceTest extends AbstractFSCrawlerTestCase {
         TikaInstance.setPdfOcrStrategy(pdfParser, "ocr_only");
         Assertions.assertThat(pdfParser.getPDFParserConfig().getPages().getText())
                 .isEqualTo(TextPolicy.OCR);
+    }
+
+    @Test
+    void customTikaConfigAppliesConfiguredTimeoutLimitsToEachParseContext() throws IOException {
+        String filename = RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 6, 12)
+                        .toLowerCase(Locale.ROOT)
+                + ".json";
+        Path configFile = testTmpDir.resolve(filename);
+        Files.writeString(configFile, """
+                {
+                  "parse-context": {
+                    "timeout-limits": {
+                      "totalTaskTimeoutMillis": 288800000,
+                      "progressTimeoutMillis": 120000
+                    }
+                  }
+                }
+                """);
+
+        FsSettings fsSettings = FsSettingsLoader.load();
+        fsSettings.getFs().setTikaConfigPath(configFile.toString());
+
+        TikaInstance tikaInstance = new TikaInstance(fsSettings.getFs());
+        String password = RandomizedTest.randomBoolean(randomizedRandomForTests)
+                ? RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 4, 10)
+                : null;
+        ParseContext firstContext = tikaInstance.createParseContext(null);
+        ParseContext secondContext = tikaInstance.createParseContext(password);
+
+        Assertions.assertThat(firstContext).isNotSameAs(secondContext);
+        for (ParseContext parseContext : new ParseContext[] {firstContext, secondContext}) {
+            TimeoutLimits timeoutLimits = parseContext.get(TimeoutLimits.class);
+            Assertions.assertThat(timeoutLimits).isNotNull();
+            Assertions.assertThat(timeoutLimits.getTotalTaskTimeoutMillis()).isEqualTo(288800000L);
+            Assertions.assertThat(timeoutLimits.getProgressTimeoutMillis()).isEqualTo(120000L);
+        }
+    }
+
+    @Test
+    void customTikaConfigWithoutTimeoutLimitsLeavesEntryAbsent() throws IOException {
+        String filename = RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 6, 12)
+                        .toLowerCase(Locale.ROOT)
+                + ".json";
+        Path configFile = testTmpDir.resolve(filename);
+        Files.writeString(configFile, "{}");
+
+        FsSettings fsSettings = FsSettingsLoader.load();
+        fsSettings.getFs().setTikaConfigPath(configFile.toString());
+
+        TikaInstance tikaInstance = new TikaInstance(fsSettings.getFs());
+        Assertions.assertThat(tikaInstance.createParseContext(null).get(TimeoutLimits.class))
+                .isNull();
     }
 }

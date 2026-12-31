@@ -34,6 +34,7 @@ import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.tika.config.ServiceLoader;
+import org.apache.tika.config.TimeoutLimits;
 import org.apache.tika.config.loader.TikaLoader;
 import org.apache.tika.exception.EncryptedDocumentException;
 import org.apache.tika.exception.TikaConfigException;
@@ -140,6 +141,10 @@ class TikaInstance {
             try {
                 TikaLoader tikaLoader = TikaLoader.load(Paths.get(fs.getTikaConfigPath()));
                 parser = tikaLoader.loadAutoDetectParser();
+                TimeoutLimits timeoutLimits = tikaLoader.loadParseContext().get(TimeoutLimits.class);
+                if (timeoutLimits != null) {
+                    context.set(TimeoutLimits.class, timeoutLimits);
+                }
             } catch (TikaConfigException | IOException e) {
                 throw new FsCrawlerIllegalConfigurationException(
                         "Can not load Tika configuration from [" + fs.getTikaConfigPath() + "]: " + e.getMessage(), e);
@@ -323,13 +328,18 @@ class TikaInstance {
         return ExtractResult.ok(handler.toString());
     }
 
-    private ParseContext createParseContext(String password) {
+    ParseContext createParseContext(String password) {
         ParseContext parseContext = new ParseContext();
         parseContext.set(Parser.class, context.get(Parser.class));
 
         TesseractOCRConfig ocrConfig = context.get(TesseractOCRConfig.class);
         if (ocrConfig != null) {
             parseContext.set(TesseractOCRConfig.class, ocrConfig);
+        }
+
+        TimeoutLimits timeoutLimits = context.get(TimeoutLimits.class);
+        if (timeoutLimits != null) {
+            parseContext.set(TimeoutLimits.class, timeoutLimits);
         }
 
         if (password != null) {
