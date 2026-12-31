@@ -24,15 +24,19 @@ import com.carrotsearch.randomizedtesting.jupiter.RandomizedTest;
 import fr.pilato.elasticsearch.crawler.fs.framework.FsCrawlerUtil;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.logging.log4j.LogManager;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Reads marked examples from the documentation so configuration and expected outcomes cannot drift independently. */
 class FsMatchFilesDocumentationTest extends AbstractFSCrawlerTestCase {
@@ -41,9 +45,7 @@ class FsMatchFilesDocumentationTest extends AbstractFSCrawlerTestCase {
     void opening_yaml_example_matches_every_row_in_its_results_table(@TempDir Path tempDir) throws IOException {
         String example = documentationExample("opening");
         String yaml = fencedBlock(example, "yaml");
-        Path file = tempDir.resolve("_settings.yaml");
-        Files.writeString(file, yaml);
-        Fs settings = FsSettingsLoader.load(file).getFs();
+        Fs settings = validatedSettings(tempDir, yaml);
         Pattern rowPattern = Pattern.compile("^\\| `([^`]+)` \\| `([^`]+)` \\| ([^|]+) \\|\\s*$");
         List<String> table =
                 example.lines().filter(line -> line.startsWith("|")).toList();
@@ -146,12 +148,101 @@ class FsMatchFilesDocumentationTest extends AbstractFSCrawlerTestCase {
                 .isPositive();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Omitted", "[]", "['*/private/*']", "['*/private/*', '*/archive/*']"})
+    void default_exclusions_table_matches_validated_settings(String input, @TempDir Path tempDir) throws IOException {
+        boolean omitted = input.equals("Omitted");
+        Fs fs = validatedSettings(tempDir, omitted ? "fs: {}" : "fs:\n  excludes: " + input);
+        String effective = "['" + String.join("', '", fs.getExcludes()) + "']";
+        String label = omitted ? input : "`" + input + "`";
+        Assertions.assertThat(documentationExample("defaults").lines().toList())
+                .contains("| " + label + " | `" + effective + "` |");
+    }
+
+    @Test
+    void custom_exclusion_example_preserves_defaults_and_sidecars(@TempDir Path tempDir) throws IOException {
+        Fs fs = validatedSettings(tempDir, fencedBlock(documentationExample("defaults"), "yaml"));
+        Assertions.assertThat(fs.getExcludes())
+                .containsExactlyInAnyOrder("*/~*", "*/private/*", "*.password", "*/.password", "*/.ds_store");
+        Assertions.assertThat(FsCrawlerUtil.isExcluded("/XDS_Store", fs.getExcludes()))
+                .isTrue();
+    }
+
+    @Test
+    void job_example_excludes_resume_at_any_depth(@TempDir Path tempDir) throws IOException {
+        checkJobPatterns(validatedSettings(tempDir, fencedBlock(documentationExample("index.md", "job"), "yaml")));
+    }
+
+    @Test
+    void setup_template_shows_working_job_patterns(@TempDir Path tempDir) throws IOException {
+        try (var stream = FsSettingsLoader.class.getResourceAsStream(FsSettingsLoader.EXAMPLE_SETTINGS)) {
+            Assertions.assertThat(stream).isNotNull();
+            String template = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            Matcher filters = Pattern.compile("(?ms)^  #includes:.*?^  #excludes:\\R(?:  #  - [^\\r\\n]+\\R)+")
+                    .matcher(template);
+            Assertions.assertThat(filters.find()).isTrue();
+            checkJobPatterns(
+                    validatedSettings(tempDir, "fs:\n" + filters.group().replace("  #", "  ")));
+        }
+    }
+
+    private void checkJobPatterns(Fs fs) {
+        String name = RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 6, 12);
+        for (String prefix : List.of("/", "/" + name + "/")) {
+            assertEligible(fs, prefix + "resume.doc", false);
+            assertEligible(fs, prefix + "resume.xls", true);
+            assertEligible(fs, prefix + "resume-" + name + ".doc", true);
+            assertEligible(fs, prefix + name + "Xdoc", false);
+            assertEligible(fs, prefix + name + "Xxls", false);
+            assertEligible(fs, prefix + "~" + name + ".doc", false);
+        }
+    }
+
+    @Test
+    void shared_directory_jobs_select_only_their_own_files(@TempDir Path tempDir) throws IOException {
+        Matcher blocks = Pattern.compile("(?s)```yaml\\R(.*?)\\R```").matcher(documentationExample("shared"));
+        String name = RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 6, 12);
+        List<String> files = List.of("type1" + name + ".json", "type2" + name + ".json", name + ".xml");
+        for (String expected : files) {
+            Assertions.assertThat(blocks.find()).as("Job for %s", expected).isTrue();
+            Fs fs = validatedSettings(tempDir, blocks.group(1));
+            for (String prefix : List.of("/", "/" + name + "/")) {
+                for (String file : files) {
+                    assertEligible(fs, prefix + file, file.equals(expected));
+                }
+                assertEligible(fs, prefix + expected.replace('.', 'X'), false);
+                assertEligible(fs, prefix + name + "type1.json", false);
+                assertEligible(fs, prefix + name + "type2.json", false);
+            }
+        }
+        Assertions.assertThat(blocks.find()).isFalse();
+    }
+
+    private static void assertEligible(Fs fs, String path, boolean expected) {
+        Assertions.assertThat(FsCrawlerUtil.isIndexable(false, path, fs.getIncludes(), fs.getExcludes()))
+                .as("Eligibility of %s with includes %s and excludes %s", path, fs.getIncludes(), fs.getExcludes())
+                .isEqualTo(expected);
+    }
+
+    private static Fs validatedSettings(Path tempDir, String yaml) throws IOException {
+        Path file = tempDir.resolve("_settings.yaml");
+        Files.writeString(file, yaml);
+        FsSettings settings = FsSettingsLoader.load(file);
+        Assertions.assertThat(FsCrawlerValidator.validateSettings(LogManager.getLogger(), settings))
+                .isFalse();
+        return settings.getFs();
+    }
+
     private static String documentationExample(String name) throws IOException {
+        return documentationExample("local-fs.md", name);
+    }
+
+    private static String documentationExample(String page, String name) throws IOException {
         // Maven sets basedir to the module directory. Walking upward also supports IDE runs from the checkout root.
         Path directory =
                 Path.of(System.getProperty("basedir", ".")).toAbsolutePath().normalize();
         while (directory != null) {
-            Path source = directory.resolve("docs/source/admin/fs/local-fs.md");
+            Path source = directory.resolve("docs/source/admin/fs").resolve(page);
             if (Files.isRegularFile(source)) {
                 String markdown = Files.readString(source);
                 String startMarker = "<!-- test:includes-excludes-" + name + ":start -->";
@@ -168,7 +259,7 @@ class FsMatchFilesDocumentationTest extends AbstractFSCrawlerTestCase {
             }
             directory = directory.getParent();
         }
-        throw new IOException("Cannot find docs/source/admin/fs/local-fs.md above the test working directory");
+        throw new IOException("Cannot find docs/source/admin/fs/" + page + " above the test working directory");
     }
 
     private static String fencedBlock(String example, String language) {

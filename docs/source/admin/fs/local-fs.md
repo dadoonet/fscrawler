@@ -13,7 +13,7 @@ Here is a list of Local FS settings (under `fs.` prefix):
 | `fs.url`                 | `FSCRAWLER_FS_URL`                 | `"/tmp/es"`     | [Root directory](#root-directory)                       |
 | `fs.update_rate`         | `FSCRAWLER_FS_UPDATE_RATE`         | `"15m"`         | [Update Rate](#update-rate)                             |
 | `fs.includes`            | `FSCRAWLER_FS_INCLUDES`            | `null`          | [Includes and excludes](#includes-and-excludes)         |
-| `fs.excludes`            | `FSCRAWLER_FS_EXCLUDES`            | `["*/~*", "*/.ds_store"]` | [Includes and excludes](#includes-and-excludes)         |
+| `fs.excludes`            | `FSCRAWLER_FS_EXCLUDES`            | `["*/~*", "*/.ds_store"]` before validation | [Default exclusions](#default-exclusions) |
 | `fs.filters`             | `FSCRAWLER_FS_FILTERS`             | `null`          | [Filter content](#filter-content)                       |
 | `fs.json_support`        | `FSCRAWLER_FS_JSON_SUPPORT`        | `false`         | [Indexing JSON docs](#indexing-json-docs)               |
 | `fs.xml_support`         | `FSCRAWLER_FS_XML_SUPPORT`         | `false`         | [Indexing XML docs](#indexing-xml-docs)                 |
@@ -175,7 +175,6 @@ fs:
   excludes:
     - '*/resume*'
     - '*/~*'
-    - '*/\.ds_store'
 ```
 
 The backslash before each dot makes it a literal dot. Use single-quoted YAML
@@ -313,36 +312,40 @@ escape literal punctuation while retaining FSCrawler's wildcard behaviour.
 
 ### Default exclusions
 
-When `excludes` is omitted, its default value is
-`['*/~*', '*/.ds_store']`. This skips names starting with `~` and macOS Finder
-metadata named `.DS_Store`, subject to the matching rules above. The default dot
-in `.ds_store` is unescaped and therefore also matches other characters in
-that position.
+<!-- test:includes-excludes-defaults:start -->
 
-The current YAML settings loader combines lists with lower-priority defaults
-**by index**. A custom list with one entry replaces `*/~*` at index 0 but leaves
-`*/.ds_store` at index 1. Two custom entries replace both default positions.
-This is different from treating every custom list as a complete replacement.
+FSCrawler builds the list of exclusions in two stages.
 
-To retain the intended default exclusions when adding your own, include them
-explicitly; use an escaped dot to target the literal `.DS_Store` name:
+1. The YAML loader starts with `['*/~*', '*/.ds_store']` and replaces entries
+   **by position**. The first custom pattern replaces `*/~*`, the second
+   replaces `*/.ds_store`, and further patterns extend the list. An empty
+   list leaves both defaults in place.
+2. During validation, FSCrawler adds any missing patterns for password sidecars
+   (`*.password` and `*/.password`) and macOS Finder metadata (`*/.ds_store`).
+   It does not restore `*/~*`.
+
+| YAML value for `fs.excludes` | Effective patterns after validation |
+|---|---|
+| Omitted | `['*/~*', '*/.ds_store', '*.password', '*/.password']` |
+| `[]` | `['*/~*', '*/.ds_store', '*.password', '*/.password']` |
+| `['*/private/*']` | `['*/private/*', '*/.ds_store', '*.password', '*/.password']` |
+| `['*/private/*', '*/archive/*']` | `['*/private/*', '*/archive/*', '*.password', '*/.password', '*/.ds_store']` |
+
+To skip directories named `private` and keep excluding names starting with
+`~`, include `*/~*` explicitly.
 
 ```yaml
 fs:
   excludes:
     - '*/~*'
-    - '*/\.ds_store'
     - '*/private/*'
 ```
 
-An explicit YAML `excludes: []` does **not** clear the inherited defaults in
-the current loader. For example:
+The dots in the built-in patterns are unescaped. For example, `*/.ds_store`
+matches both `/.DS_Store` and `/XDS_Store`. Adding `'*/\.ds_store'` to your
+YAML cannot narrow the match because validation still adds `*/.ds_store`.
 
-| YAML value for `excludes` | Effective patterns with the built-in defaults |
-|---|---|
-| Omitted or `[]` | `['*/~*', '*/.ds_store']` |
-| `['*/private/*']` | `['*/private/*', '*/.ds_store']` |
-| `['*/private/*', '*/archive/*']` | `['*/private/*', '*/archive/*']` |
+<!-- test:includes-excludes-defaults:end -->
 
 An empty `includes: []` imposes no inclusion restriction when no higher-level
 configuration supplies include patterns. These examples assume the built-in
@@ -389,6 +392,29 @@ directory even when includes contains `*`.
 If a folder contains a file named `.fscrawlerignore`, that folder and its
 subfolders are skipped entirely.
 
+### Changing includes and excludes on an existing job
+
+Narrowing `fs.includes` or adding an `fs.excludes` pattern leaves previously
+indexed documents in Elasticsearch. For example, if you add these exclusions
+after the first crawl, FSCrawler skips `archive` at the crawl root and every
+directory named `backup` at any depth. The last pattern preserves the default
+exclusion for names starting with `~`.
+
+```yaml
+fs:
+  excludes:
+    - '/archive/'
+    - '*/backup/'
+    - '*/~*'
+```
+
+Files already indexed under those directories remain searchable, even with
+`remove_deleted: true`. FSCrawler skips new and modified files in those
+directories while the exclusions apply.
+
+If you broaden `fs.includes` or remove an exclusion, an incremental crawl can
+miss unchanged files that are now eligible. Use [`--restart`](../cli-options.md#restart)
+to scan all eligible files again. This leaves the existing indices in place.
 
 ## Filter content
 
@@ -524,50 +550,55 @@ elasticsearch:
 
 ## Dealing with multiple types within the same dir
 
-You can also index many types from one single dir using two crawlers
-scanning the same dir and by setting `includes` parameter:
+These three jobs scan the same directory and its subdirectories. The first
+two select JSON files whose names start with `type1` or `type2`, respectively.
+The third selects all XML files. Each job writes to a separate index.
 
-`~/.fscrawler/test_type1.yaml`:
+<!-- test:includes-excludes-shared:start -->
+
+`~/.fscrawler/test_type1/_settings.yaml`:
 
 ```yaml
 name: "test_type1"
 fs:
   url: "/tmp"
   includes:
-  - "type1*.json"
+    - '*/type1*\.json'
   json_support: true
 elasticsearch:
   index: "mydocs1"
   index_folder: "myfolders1"
 ```
 
-`~/.fscrawler/test_type2.yaml`:
+`~/.fscrawler/test_type2/_settings.yaml`:
 
 ```yaml
 name: "test_type2"
 fs:
   url: "/tmp"
   includes:
-  - "type2*.json"
+    - '*/type2*\.json'
   json_support: true
 elasticsearch:
   index: "mydocs2"
   index_folder: "myfolders2"
 ```
 
-`~/.fscrawler/test_type3.yaml`:
+`~/.fscrawler/test_type3/_settings.yaml`:
 
 ```yaml
 name: "test_type3"
 fs:
   url: "/tmp"
   includes:
-  - "*.xml"
+    - '*\.xml'
   xml_support: true
 elasticsearch:
   index: "mydocs3"
   index_folder: "myfolders3"
 ```
+
+<!-- test:includes-excludes-shared:end -->
 
 (filename-as-id)=
 ## Using filename as elasticsearch `_id`

@@ -28,10 +28,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.logging.log4j.LogManager;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class FsMatchFilesYamlTest extends AbstractFSCrawlerTestCase {
@@ -164,6 +166,29 @@ class FsMatchFilesYamlTest extends AbstractFSCrawlerTestCase {
         Assertions.assertThat(FsCrawlerUtil.isIndexable(
                         false, "/author's reportXpdf", settings.getIncludes(), settings.getExcludes()))
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("excludeConfigurations")
+    void validated_yaml_preserves_custom_excludes_and_restores_builtins(
+            String yaml, List<String> expected, @TempDir Path tempDir) throws IOException {
+        FsSettings settings = load(yaml, tempDir);
+        Assertions.assertThat(FsCrawlerValidator.validateSettings(LogManager.getLogger(), settings))
+                .isFalse();
+        Assertions.assertThat(settings.getFs().getExcludes()).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    static Stream<Arguments> excludeConfigurations() {
+        List<String> defaults = List.of("*/~*", "*/.ds_store", "*.password", "*/.password");
+        return Stream.of(
+                Arguments.of("fs: {}", defaults),
+                Arguments.of("fs: {excludes: []}", defaults),
+                Arguments.of(
+                        "fs: {excludes: ['*/private/*']}",
+                        List.of("*/private/*", "*/.ds_store", "*.password", "*/.password")),
+                Arguments.of(
+                        "fs: {excludes: ['*/private/*', '*/archive/*']}",
+                        List.of("*/private/*", "*/archive/*", "*/.ds_store", "*.password", "*/.password")));
     }
 
     private FsSettings load(String yaml, Path tempDir) throws IOException {

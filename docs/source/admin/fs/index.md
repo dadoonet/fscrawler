@@ -80,6 +80,8 @@ bin/fscrawler test
 `~/.fscrawler/{job}/_settings.yaml`. The job file for the job name `test`
 (`~/.fscrawler/test/_settings.yaml`) looks like:
 
+<!-- test:includes-excludes-job:start -->
+
 ```yaml
 # optional: the name of the crawler. Defaults to the job directory name.
 name: "test"
@@ -101,12 +103,13 @@ fs:
   continue_on_error: false
   update_rate: "15m"
 
-  # optional: "~" and ".DS_Store" files are excluded by default if not defined
+  # Select Word and Excel files at any depth. Skip resume.doc and names starting with ~.
   includes:
-    - "*.doc"
-    - "*.xls"
+    - '*\.doc'
+    - '*\.xls'
   excludes:
-    - "resume.doc"
+    - '*/resume\.doc'
+    - '*/~*'
 
   ignore_above: "512mb"
   json_support: false
@@ -176,6 +179,8 @@ kibana:
 rest:
   url: "http://127.0.0.1:8080"
 ```
+
+<!-- test:includes-excludes-job:end -->
 
 Here is a list of existing top level settings:
 
