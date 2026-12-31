@@ -22,7 +22,7 @@ package fr.pilato.elasticsearch.crawler.fs.client;
 
 import fr.pilato.elasticsearch.crawler.fs.settings.BulkOperation;
 
-/** Bulk write operation that carries a document body ({@code index} or {@code create}). */
+/** Bulk write operation that carries a document body ({@code index}, {@code create} or {@code update}). */
 public abstract class ElasticsearchInsertOperation extends ElasticsearchOperation {
 
     private final String pipeline;

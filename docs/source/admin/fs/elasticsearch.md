@@ -313,6 +313,23 @@ You can also choose the Elasticsearch bulk write operation with `bulk_operation`
 * `create` — create the document only if the `_id` does **not** already exist
   (first writer wins). Expected “document already exists” conflicts are ignored
   and do not flood the logs.
+* `update` — create the document if missing or merge the supplied fields into
+  the existing document with the same `_id`.
+
+To preserve custom metadata added by another application, use `update`:
+
+```yaml
+elasticsearch:
+  bulk_operation: "update"
+```
+
+FSCrawler can overwrite values for fields it supplies. Omitted fields keep their
+previous values, including stale fields that FSCrawler no longer produces on later
+crawls. Use `index` if those fields should disappear. Elasticsearch does not support
+an ingest pipeline with `doc_as_upsert`, so leave `elasticsearch.pipeline` unset
+when using `update`.
+
+To keep the first copy of each document, use `create`:
 
 ```yaml
 name: "test"

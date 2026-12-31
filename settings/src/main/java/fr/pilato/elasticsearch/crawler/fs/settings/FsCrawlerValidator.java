@@ -59,11 +59,17 @@ public class FsCrawlerValidator {
         BulkOperation bulkOperation = settings.getElasticsearch().getBulkOperation();
         if (bulkOperation == BulkOperation.DELETE) {
             logger.error(
-                    "elasticsearch.bulk_operation [{}] is not supported for document writes. Please use {} or {}."
+                    "elasticsearch.bulk_operation [{}] is not supported for document writes. Please use {}, {} or {}."
                             + " Disabling crawler",
                     bulkOperation,
                     BulkOperation.INDEX,
-                    BulkOperation.CREATE);
+                    BulkOperation.CREATE,
+                    BulkOperation.UPDATE);
+            return true;
+        }
+        if (bulkOperation == BulkOperation.UPDATE
+                && !FsCrawlerUtil.isNullOrEmpty(settings.getElasticsearch().getPipeline())) {
+            logger.error("elasticsearch.bulk_operation [update] cannot be used with elasticsearch.pipeline");
             return true;
         }
 

@@ -25,14 +25,15 @@ import java.util.Locale;
 /**
  * Elasticsearch bulk actions used by FSCrawler.
  *
- * <p>For {@code elasticsearch.bulk_operation}, only {@link #INDEX} and {@link #CREATE} are allowed. {@link #DELETE} is
- * used internally for delete bulk items and must not be set in job settings.
+ * <p>{@link #DELETE} is internal and cannot be selected with {@code elasticsearch.bulk_operation}.
  */
 public enum BulkOperation {
     /** Create or replace the document with the given {@code _id} (default for document writes). */
     INDEX,
     /** Create the document only if the {@code _id} does not already exist. */
     CREATE,
+    /** Merge supplied fields into the document or create it if missing. */
+    UPDATE,
     /** Delete the document with the given {@code _id} (internal use only). */
     DELETE;
 

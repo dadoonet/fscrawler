@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.carrotsearch.randomizedtesting.jupiter.RandomizedTest;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
@@ -57,6 +58,35 @@ class ElasticsearchEngineTest extends AbstractFSCrawlerTestCase {
     private static final long MIN_PAYLOAD_BYTES = 150L * 1024 * 1024;
     private static final long MAX_PAYLOAD_BYTES = 300L * 1024 * 1024;
     private static final int WRITE_CHUNK = 1024 * 1024;
+
+    @Test
+    void bulkWithUpdateOperation() throws Exception {
+        String index = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 8);
+        String id = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12);
+        String content = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 20);
+        IElasticsearchClient client = mock(IElasticsearchClient.class);
+        String expected = """
+                {"update":{"_id":"%s"}}
+                {"doc":{  "content": "%s"},"doc_as_upsert":true}
+                """.formatted(id, content);
+        when(client.bulk(eq(index), anyString())).thenReturn("{\"errors\":false,\"items\":[]}");
+        ElasticsearchBulkRequest request = new ElasticsearchBulkRequest();
+        String json = "{\r\n  \"content\": \"" + content + "\"\r\n}";
+        request.add(new ElasticsearchUpdateOperation(index, id, null, json));
+
+        new ElasticsearchEngine(client).bulk(request);
+
+        verify(client).bulk(index, expected);
+    }
+
+    @Test
+    void updateRejectsPipeline() {
+        String id = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12);
+        String pipeline = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 8);
+        Assertions.assertThatIllegalArgumentException()
+                .isThrownBy(() -> new ElasticsearchUpdateOperation(getCrawlerName(), id, pipeline, "{}"))
+                .withMessageContaining("pipeline");
+    }
 
     @Test
     void bulkWithCreateOperation() throws Exception {

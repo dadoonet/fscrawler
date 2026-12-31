@@ -52,7 +52,8 @@ public class ElasticsearchBulkResponse extends FsCrawlerBulkResponse<Elasticsear
             Map<String, Object> error = (Map<String, Object>) jsonItemResponse.get("error");
             if (error != null) {
                 String errorMessage = (String) error.get("reason");
-                if (!"version_conflict_engine_exception".equals(error.get("type"))) {
+                if (responseItem.containsKey("update")
+                        || !"version_conflict_engine_exception".equals(error.get("type"))) {
                     itemResponse.setFailureMessage(errorMessage);
                     itemResponse.setFailed(true);
                 }
