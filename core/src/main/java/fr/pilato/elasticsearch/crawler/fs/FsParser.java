@@ -622,11 +622,16 @@ public class FsParser implements Runnable, AutoCloseable {
     }
 
     private void requeueCurrentPathIfNeeded(FsCrawlerCheckpoint existing) {
-        if (existing.getCurrentPath() != null
-                && !existing.getCurrentPath().isEmpty()
-                && !existing.isPending(existing.getCurrentPath())) {
-            existing.addPathFirst(existing.getCurrentPath());
-            logger.debug("Re-added currentPath [{}] to pending queue for resume", existing.getCurrentPath());
+        String path = existing.getCurrentPath();
+        if (path == null || path.isEmpty()) return;
+        if (!existing.isPending(path)) {
+            existing.addPathFirst(path);
+            logger.debug("Re-added currentPath [{}] to pending queue for resume", path);
+        } else if (existing.getCurrentPathFilesIndexedCount() > 0
+                && !path.equals(existing.getPendingPaths().peek())) {
+            // Older checkpoints placed the interrupted path behind its siblings.
+            existing.getPendingPaths().remove(path);
+            existing.addPathFirst(path);
         }
     }
 
@@ -750,14 +755,15 @@ public class FsParser implements Runnable, AutoCloseable {
                     boolean fullyProcessed = processDirectory(currentPath, lastScanDate, stats);
                     if (fullyProcessed) {
                         checkpoint.get().markCompleted(currentPath);
+                        checkpoint.get().setCurrentPathFilesIndexedCount(0);
                         checkpoint.get().resetRetryCount();
                         maybeSaveCheckpoint();
                     } else {
-                        // Directory was interrupted (pause or close) - re-add to pending queue.
+                        // Resume this directory before a sibling can overwrite its progress.
                         // The while loop then re-checks paused/closed and can call waitForResume()
                         // directly instead of exiting to run() and triggering a full new scan cycle
                         // (connection close/reopen, checkpoint reload).
-                        checkpoint.get().addPath(currentPath);
+                        checkpoint.get().addPathFirst(currentPath);
                         saveCheckpoint();
                     }
                 } catch (Exception e) {
@@ -922,26 +928,19 @@ public class FsParser implements Runnable, AutoCloseable {
                 return false;
             }
 
-            // When resuming this path after an interrupt, skip incrementing filesProcessed for the first N files
-            // we index (we still re-index them for idempotency) so we don't double-count. Only apply skip count
-            // when this directory is the same as the one that was interrupted (checkpoint's currentPath is set on
-            // interrupt and must not be overwritten before this check; we set it below after this block).
+            // Replay the directory, retaining the previous count even if replay itself is interrupted.
             FsCrawlerCheckpoint cp = checkpoint.get();
-            int skipCount = (filepath.equals(cp.getCurrentPath()) && cp.getCurrentPathFilesIndexedCount() > 0)
-                    ? cp.getCurrentPathFilesIndexedCount()
-                    : 0;
-            if (skipCount > 0) {
+            if (!filepath.equals(cp.getCurrentPath())) {
                 cp.setCurrentPathFilesIndexedCount(0);
+                cp.setCurrentPath(filepath);
+            }
+            int skipCount = cp.getCurrentPathFilesIndexedCount();
+            if (skipCount > 0) {
                 logger.debug(
                         "Resuming directory [{}]: skipping count for first {} already-indexed files",
                         filepath,
                         skipCount);
             }
-            cp.setCurrentPath(filepath);
-
-            // Number of files we've indexed in this pass (counted or not); used when interrupted to persist resume
-            // state.
-            int indexedInThisPass = 0;
 
             final Collection<FileAbstractModel> children = listDirectory(filepath);
             Collection<String> fsFiles = new ArrayList<>();
@@ -974,11 +973,6 @@ public class FsParser implements Runnable, AutoCloseable {
                     for (FileAbstractModel child : children) {
                         // Check for pause/close during processing
                         if (closed.get() || paused.get()) {
-                            // Persist how many files we've indexed in this directory so on resume we skip
-                            // counting them (avoid double-count); we do not roll back filesProcessed.
-                            if (indexedInThisPass > 0) {
-                                checkpoint.get().setCurrentPathFilesIndexedCount(indexedInThisPass);
-                            }
                             saveCheckpoint();
                             return false; // Interrupted - directory not fully processed
                         }
@@ -1020,7 +1014,6 @@ public class FsParser implements Runnable, AutoCloseable {
                                                 indexFileWithStreams(child, stats, filepath, metadataFile, skipCount);
                                         if (updatedSkipCount != null) {
                                             skipCount = updatedSkipCount;
-                                            indexedInThisPass++;
                                         }
                                     } else {
                                         logger.debug(
@@ -1499,7 +1492,10 @@ public class FsParser implements Runnable, AutoCloseable {
                 skipCount--;
             } else {
                 stats.addFile();
-                checkpoint.get().incrementFilesProcessed();
+                // A periodic checkpoint must include both counts, just like a clean stop.
+                FsCrawlerCheckpoint cp = checkpoint.get();
+                cp.incrementFilesProcessed();
+                cp.setCurrentPathFilesIndexedCount(cp.getCurrentPathFilesIndexedCount() + 1);
             }
             maybeSaveCheckpoint();
             return skipCount;

@@ -20,12 +20,18 @@ The information in this file includes:
 - `scan_end_time`: when the last scan completed (only for `COMPLETED` state)
 - `next_check`: next time the job will be checked for new files
 - `current_path`: the directory currently being processed
+- `current_path_files_indexed_count`: files already counted in that directory
 - `pending_paths`: directories waiting to be processed
 - `completed_paths`: directories that have been fully processed
 - `files_processed`: total number of files indexed during the scan
 - `files_deleted`: total number of files removed during the scan
 - `retry_count`: number of retry attempts after network errors
 - `last_error`: last error message encountered (if any)
+
+When you restart an interrupted job, FSCrawler revisits the unfinished directory
+before its pending siblings. It can index files again during this replay. For an
+unchanged directory, `files_processed` counts those files once, even if you stop
+the job again during replay. A completed scan clears the directory progress.
 
 For example, a checkpoint for a completed scan:
 
