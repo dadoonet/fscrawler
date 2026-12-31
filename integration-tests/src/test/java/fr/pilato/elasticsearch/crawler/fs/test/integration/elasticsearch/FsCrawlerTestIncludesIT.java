@@ -20,11 +20,22 @@
  */
 package fr.pilato.elasticsearch.crawler.fs.test.integration.elasticsearch;
 
+import com.carrotsearch.randomizedtesting.jupiter.RandomizedTest;
+import com.jayway.jsonpath.JsonPath;
+import fr.pilato.elasticsearch.crawler.fs.FsCrawlerImpl;
+import fr.pilato.elasticsearch.crawler.fs.beans.CrawlerState;
+import fr.pilato.elasticsearch.crawler.fs.beans.FsCrawlerCheckpointFileHandler;
 import fr.pilato.elasticsearch.crawler.fs.client.ESSearchRequest;
 import fr.pilato.elasticsearch.crawler.fs.framework.FsCrawlerUtil;
 import fr.pilato.elasticsearch.crawler.fs.settings.FsSettings;
+import fr.pilato.elasticsearch.crawler.fs.test.framework.Slow;
 import fr.pilato.elasticsearch.crawler.fs.test.integration.AbstractFsCrawlerITCase;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import org.assertj.core.api.Assertions;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 /** Test includes crawler settings */
@@ -63,5 +74,49 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
 
         // We expect to have 4 files as subdir1 should be ignored
         countTestHelper(new ESSearchRequest().withIndex(getCrawlerName() + FsCrawlerUtil.INDEX_SUFFIX_DOCS), 4L, null);
+    }
+
+    @Test
+    @Slow
+    void directory_exclusions_retain_indexed_descendants_on_rescan() throws Exception {
+        Path root = Files.createDirectory(rootTmpDir.resolve("files"));
+        String name = RandomizedTest.randomAsciiLettersOfLengthBetween(randomizedRandomForTests, 6, 12) + ".txt";
+        Path archive = Files.createDirectories(root.resolve("archive/nested"));
+        Path backup = Files.createDirectories(root.resolve("backup/nested"));
+        Files.createFile(archive.resolve(name));
+        Files.createFile(backup.resolve(name));
+
+        FsSettings settings = createTestSettings();
+        settings.getFs().setUrl(root.toString());
+        settings.getFs().setIndexContent(false);
+        String archived = "/archive/nested/" + name;
+        String backedUp = "/backup/nested/" + name;
+        crawlOnceAndAssertPaths(settings, archived, backedUp);
+
+        settings.getFs().setExcludes(List.of("/archive/", "*/backup/"));
+        Files.createFile(archive.resolve("new-" + name));
+        Files.createFile(backup.resolve("new-" + name));
+        Files.createFile(root.resolve(name));
+        crawlOnceAndAssertPaths(settings, archived, backedUp, "/" + name);
+    }
+
+    private void crawlOnceAndAssertPaths(FsSettings settings, String... expected) throws Exception {
+        // Wait for cleanup to finish before checking that previously indexed documents survived.
+        try (FsCrawlerImpl job = new FsCrawlerImpl(metadataDir, settings, 1, false)) {
+            job.start();
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(25))
+                    .until(() -> job.getFsParser().isClosed());
+        }
+        var checkpoint = new FsCrawlerCheckpointFileHandler(metadataDir).read(settings.getName());
+        Assertions.assertThat(checkpoint.getState()).isEqualTo(CrawlerState.COMPLETED);
+        String index = settings.getElasticsearch().getIndex();
+        refresh(index);
+        refresh(settings.getElasticsearch().getIndexFolder());
+        var response = client.search(new ESSearchRequest().withIndex(index).withSize(expected.length + 1));
+        Assertions.assertThat(response.getHits())
+                .extracting(hit ->
+                        JsonPath.<String>read(hit.getSource(), "$.path.virtual").replace('\\', '/'))
+                .containsExactlyInAnyOrder(expected);
     }
 }
