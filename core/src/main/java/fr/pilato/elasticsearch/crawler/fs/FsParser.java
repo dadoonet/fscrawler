@@ -1092,10 +1092,9 @@ public class FsParser implements Runnable, AutoCloseable {
                         logDirectoryQueryLimitReached(filepath, "folders");
                     }
 
-                    // for the delete folder
+                    // Unlike file names, indexed folders already contain the full path (path.real).
                     for (String esfolder : esFolders) {
-                        String virtualFileName = FsCrawlerUtil.computeVirtualPathName(
-                                stats.getRootPath(), FsCrawlerUtil.computeRealPathName(filepath, esfolder));
+                        String virtualFileName = FsCrawlerUtil.computeVirtualPathName(stats.getRootPath(), esfolder);
                         if (FsCrawlerUtil.isIndexable(
                                 true,
                                 virtualFileName,

@@ -389,6 +389,13 @@ directory even when includes contains `*`.
 If a folder contains a file named `.fscrawlerignore`, that folder and its
 subfolders are skipped entirely.
 
+### Changing directory exclusions on an existing job
+
+Adding a directory to `fs.excludes` skips future scans of that directory.
+Previously indexed documents under it remain searchable in Elasticsearch,
+even with `fs.remove_deleted: true`. For example, `/archive/` skips the
+`archive` directory at the crawl root, while `*/backup/` skips directories
+named `backup` at any depth. Both patterns preserve existing documents.
 
 ## Filter content
 
