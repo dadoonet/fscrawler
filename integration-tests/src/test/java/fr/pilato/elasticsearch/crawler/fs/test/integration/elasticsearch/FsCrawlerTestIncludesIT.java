@@ -48,7 +48,7 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
     void includes() throws Exception {
         FsSettings fsSettings = createTestSettings();
         fsSettings.getFs().setIncludes(List.of("*/*_include\\.txt"));
-        crawlAndAssert(fsSettings, "/roottxtfile_include.txt");
+        crawlAndAssert(fsSettings, List.of("/"), "/roottxtfile_include.txt");
     }
 
     @Test
@@ -57,6 +57,14 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         fsSettings.getFs().setIncludes(List.of("*/*\\.txt"));
         crawlAndAssert(
                 fsSettings,
+                List.of(
+                        "/",
+                        "/subdir1",
+                        "/subdir1/subdir11",
+                        "/subdir1/subdir12",
+                        "/subdir2",
+                        "/subdir2/subdir21",
+                        "/subdir2/subdir22"),
                 "/roottxtfile.txt",
                 "/subdir1/roottxtfile_multi_feed.txt",
                 "/subdir1/subdir11/roottxtfile.txt",
@@ -70,13 +78,18 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
     void ignore_dir() throws Exception {
         FsSettings fsSettings = createTestSettings();
         fsSettings.getFs().setExcludes(List.of("*/\\.ignore/", "/subdir/sub*"));
-        crawlAndAssert(fsSettings, "/subdir/notsub/roottxtfile.txt", "/subdir/roottxtfile.txt");
+        crawlAndAssert(
+                fsSettings,
+                List.of("/", "/subdir", "/subdir/notsub"),
+                "/subdir/notsub/roottxtfile.txt",
+                "/subdir/roottxtfile.txt");
     }
 
     @Test
     void fscrawlerignore() throws Exception {
         crawlAndAssert(
                 createTestSettings(),
+                List.of("/", "/subdir1", "/subdir2", "/subdir2/subdir21", "/subdir2/subdir22"),
                 "/roottxtfile.txt",
                 "/subdir2/roottxtfile_multi_feed.txt",
                 "/subdir2/subdir21/roottxtfile.txt",
@@ -90,7 +103,11 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         file(".txt");
         file("confidential-", ".pdf");
         file("~", ".docx");
-        scan("includes: ['*\\.pdf', '*\\.docx']\n  excludes: ['*confidential*', '*/~*']", pdf, doc);
+        scan(
+                "includes: ['*\\.pdf', '*\\.docx']\n  excludes: ['*confidential*', '*/~*']",
+                List.of("/", "/reports"),
+                pdf,
+                doc);
     }
 
     @Test
@@ -98,7 +115,7 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         String keep = file("Reports/", ".PDF");
         file("Reports/DRAFT-", ".Pdf");
         file("Reports/", ".doc");
-        scan("includes: ['*\\.pdf']\n  excludes: ['*/draft-*']", keep);
+        scan("includes: ['*\\.pdf']\n  excludes: ['*/draft-*']", List.of("/", "/Reports"), keep);
     }
 
     @Test
@@ -107,7 +124,10 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         write("public/" + name);
         write("private/" + name);
         file("public/", ".csv");
-        scan("includes: ['*\\.txt']\n  excludes: ['/private/*\\.txt']", "/public/" + name);
+        scan(
+                "includes: ['*\\.txt']\n  excludes: ['/private/*\\.txt']",
+                List.of("/", "/private", "/public"),
+                "/public/" + name);
     }
 
     @Test
@@ -115,7 +135,7 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         String deep = file("one/two/three/", ".txt");
         file(".txt");
         file("one/two/three/", ".csv");
-        scan("includes: ['/one/two/three/*\\.txt']", deep);
+        scan("includes: ['/one/two/three/*\\.txt']", List.of("/", "/one", "/one/two", "/one/two/three"), deep);
     }
 
     @Test
@@ -124,7 +144,11 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         file("archive/nested/", ".txt");
         String sibling = file("archive-old/nested/", ".txt");
         String nested = file("public/archive/", ".txt");
-        scan("includes: ['*\\.txt']\n  excludes: ['/archive/']", sibling, nested);
+        scan(
+                "includes: ['*\\.txt']\n  excludes: ['/archive/']",
+                List.of("/", "/archive-old", "/archive-old/nested", "/public", "/public/archive"),
+                sibling,
+                nested);
     }
 
     @Test
@@ -169,11 +193,14 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
     void anchored_and_wildcard_directory_exclusions_retain_indexed_descendants_on_rescan() throws Exception {
         String anchored = file("archive/nested/", ".txt");
         String wildcard = file("backup/nested/", ".txt");
-        scan("includes: ['*\\.txt']", anchored, wildcard);
+        List<String> folders = List.of("/", "/archive", "/archive/nested", "/backup", "/backup/nested");
+        scan("includes: ['*\\.txt']", folders, anchored, wildcard);
         file("archive/nested/", ".txt");
         file("backup/nested/", ".txt");
+        file("archive/" + randomName() + "/", ".txt");
+        file("backup/" + randomName() + "/", ".txt");
         String added = file(".txt");
-        scan("excludes: ['/archive/', '*/backup/']", anchored, wildcard, added);
+        scan("excludes: ['/archive/', '*/backup/']", folders, anchored, wildcard, added);
     }
 
     private Path files() {
@@ -201,12 +228,16 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
     }
 
     private void scan(String filters, String... expected) throws Exception {
+        scan(filters, List.of("/"), expected);
+    }
+
+    private void scan(String filters, List<String> folders, String... expected) throws Exception {
         Path yaml = rootTmpDir.resolve("_settings.yaml");
         Files.writeString(yaml, "fs:\n  index_content: false\n  " + filters + "\n");
         FsSettings settings = createTestSettings();
         settings.setFs(FsSettingsLoader.load(yaml).getFs());
         settings.getFs().setUrl(files().toString());
-        crawlAndAssert(settings, expected);
+        crawlAndAssert(settings, folders, expected);
     }
 
     private void markChangedAfterScan(String virtualPath) throws IOException {
@@ -220,7 +251,7 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         Files.setLastModifiedTime(changed, FileTime.from(cutoff.plusSeconds(1)));
     }
 
-    private void crawlAndAssert(FsSettings settings, String... expected) throws Exception {
+    private void crawlAndAssert(FsSettings settings, List<String> folders, String... expected) throws Exception {
         crawler = new FsCrawlerImpl(metadataDir, settings, 1, false);
         crawler.start();
         Awaitility.await()
@@ -230,14 +261,20 @@ class FsCrawlerTestIncludesIT extends AbstractFsCrawlerITCase {
         crawler = null;
         var checkpoint = new FsCrawlerCheckpointFileHandler(metadataDir).read(settings.getName());
         Assertions.assertThat(checkpoint.getState()).isEqualTo(CrawlerState.COMPLETED);
-        String index = settings.getElasticsearch().getIndex();
+        assertPaths(settings.getElasticsearch().getIndexFolder(), folders);
+        assertPaths(settings.getElasticsearch().getIndex(), List.of(expected));
+    }
+
+    private void assertPaths(String index, List<String> expected) throws Exception {
         refresh(index);
-        refresh(settings.getElasticsearch().getIndexFolder());
-        var response = client.search(new ESSearchRequest().withIndex(index).withSize(expected.length + 1));
-        Assertions.assertThat(response.getTotalHits()).isEqualTo(expected.length);
+        var response = client.search(new ESSearchRequest().withIndex(index).withSize(expected.size() + 1));
+        Assertions.assertThat(response.getTotalHits())
+                .as("Total hits in %s", index)
+                .isEqualTo(expected.size());
         Assertions.assertThat(response.getHits())
+                .as("Virtual paths in %s", index)
                 .extracting(hit ->
                         JsonPath.<String>read(hit.getSource(), "$.path.virtual").replace('\\', '/'))
-                .containsExactlyInAnyOrder(expected);
+                .containsExactlyInAnyOrderElementsOf(expected);
     }
 }
