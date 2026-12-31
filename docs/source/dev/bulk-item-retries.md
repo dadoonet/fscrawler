@@ -37,8 +37,16 @@ execution. The regular flush timer or explicit flush drains it. Flush barriers k
 in-flight response callbacks and queued retries visible before reporting completion.
 With the timer disabled, callers must explicitly flush to complete deferred retries.
 
-Bulk response positions identify original operations, so repeated document IDs in
-one batch retry the rejected payload rather than the first payload with that ID.
+Bulk response positions identify original operations. When a later operation on
+the same Elasticsearch index and document ID succeeds in the same response,
+the client skips any earlier retryable rejection for that document. This prevents
+a stale write from overwriting a newer value or recreating a deleted document.
+Permanent failures still fail the run. An accepted create conflict does not
+count as a successful replacement.
+
+Retries enter the next batch in their original order, ahead of producer work
+queued while the previous batch was executing. This ordering applies within
+one bulk processor. It does not coordinate independent clients.
 
 Retry accounting uses a synchronized identity map keyed by the original operation
 object. Successful and terminal outcomes and whole-request failures remove its
@@ -138,10 +146,3 @@ On Windows with Microsoft JDK 21.0.8 and Maven 3.9.11:
 
 These are targeted checks, not a complete repository or cross-platform run.
 Parallel execution disables thread-leak detection in this environment.
-
-Deferred retries do not guarantee ordering against later accepted operations on
-that document. An older rejected write queued after a newer update or deletion
-can overwrite that update or recreate the deleted document. Likewise, retrying
-an older rejected item after a newer successful item in the same response needs
-an explicit ordering policy. This remains outside this correction; the producer
-ordering tests cover batches without retries.

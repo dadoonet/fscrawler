@@ -581,6 +581,14 @@ public class FsParser implements Runnable, AutoCloseable {
                 FsCrawlerCheckpoint newCheckpoint = FsCrawlerCheckpoint.newCheckpoint(rootPath);
                 newCheckpoint.setScanDate(existing.getScanEndTime());
                 return newCheckpoint;
+            } else if (existing.getState() == CrawlerState.ERROR
+                    && !existing.hasPendingWork()
+                    && (existing.getCurrentPath() == null || existing.isCompleted(existing.getCurrentPath()))) {
+                // Traversal finished but the final bulk flush can still fail. Requeuing the completed
+                // last directory would skip it and lose rejected writes from anywhere in the scan.
+                FsCrawlerCheckpoint retry = FsCrawlerCheckpoint.newCheckpoint(rootPath);
+                retry.setScanDate(existing.getScanDate());
+                return retry;
             } else if (existing.hasPendingWork()
                     || (existing.getCurrentPath() != null
                             && !existing.getCurrentPath().isEmpty())) {

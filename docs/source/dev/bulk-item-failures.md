@@ -161,13 +161,19 @@ passed in total.
 ### Filesystem integration test
 
 `integration-tests/src/test/java/fr/pilato/elasticsearch/crawler/fs/test/integration/elasticsearch/FsCrawlerBulkItemFailureIT.java`
-contains `rejectedDocumentMakesFilesystemCrawlFailWithoutRest`.
+contains `failedFilesystemCrawlRecoversAfterPipelineRepairWithoutRest`.
 
 It starts a real filesystem crawler with `rest=false`, reads the checkpoint from
 disk, and checks Elasticsearch rather than mocking the document service. The
 accepted file must be present at version 1, only one document may exist, the
 checkpoint must be `ERROR`, the error must identify the rejected file and reason,
 and the successful-scan watermark must remain unadvanced.
+
+The test then repairs the ingest pipeline and restarts the same job without
+changing the files or clearing the checkpoint. The crawler must revisit the
+source from the last successful scan date, index both document IDs, clear the
+error and record a successful scan end time. Previously accepted documents may
+be indexed again during recovery.
 
 Before the production change, the test failed because the checkpoint was
 `COMPLETED` despite the missing rejected document. After the correction, the test passed: `ERROR` and the rejection details were persisted.

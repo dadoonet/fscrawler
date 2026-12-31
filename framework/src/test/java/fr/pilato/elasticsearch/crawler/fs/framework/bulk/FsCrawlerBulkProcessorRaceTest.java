@@ -231,6 +231,49 @@ class FsCrawlerBulkProcessorRaceTest extends AbstractFSCrawlerTestCase {
     }
 
     @Test
+    void retriesPrecedeNewWorkAcceptedDuringBulkExecution() throws Exception {
+        var first = operation();
+        var second = operation();
+        var newer = operation();
+        var delivered = new ConcurrentLinkedQueue<TestOperation>();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        Engine<TestOperation, TestBulkRequest, TestBulkResponse> engine = request -> {
+            delivered.addAll(request.getOperations());
+            entered.countDown();
+            await(release);
+            return new TestBulkResponse();
+        };
+        var listener = new FsCrawlerSimpleBulkProcessorListener<TestOperation, TestBulkRequest, TestBulkResponse>() {
+            @Override
+            public void afterBulk(long id, TestBulkRequest request, TestBulkResponse response) {
+                if (delivered.size() == 2) {
+                    request.getOperations().forEach(bulkProcessor::addRetry);
+                }
+            }
+        };
+        var processor = new FsCrawlerBulkProcessor.Builder<>(engine, listener, TestBulkRequest::new)
+                .setBulkActions(2)
+                .setFlushInterval(null)
+                .build();
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            processor.add(first);
+            var executing = worker.submit(() -> processor.add(second));
+            await(entered);
+            processor.add(newer);
+            release.countDown();
+            executing.get(5, TimeUnit.SECONDS);
+            processor.flush();
+            Assertions.assertThat(delivered).containsExactly(first, second, first, second, newer);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+            processor.close();
+        }
+    }
+
+    @Test
     void quiescedFlushWaitsForInFlightListenerAndDrainsItsRetry() throws Exception {
         var engineEntered = new CountDownLatch(1);
         var releaseEngine = new CountDownLatch(1);

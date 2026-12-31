@@ -65,9 +65,11 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -349,6 +351,26 @@ public class ElasticsearchClient implements IElasticsearchClient {
 
         private FailOnBulkErrorListener() {
             super(retryMaxDuration, retryInitialDelay, retryMaxDelay, "es_rejected_execution_exception");
+        }
+
+        @Override
+        protected Set<Integer> supersededItems(ElasticsearchBulkResponse response) {
+            if (!response.hasFailures() || response.getItems().size() < 2) return Set.of();
+            record Document(String index, String id) {}
+            Set<Document> applied = new HashSet<>();
+            Set<Integer> superseded = new HashSet<>();
+            // Only a later successful action on the same target can make an earlier retry stale.
+            for (int i = response.getItems().size() - 1; i >= 0; i--) {
+                var item = response.getItems().get(i);
+                var operation = item.getOperation();
+                var document = new Document(operation.getIndex(), operation.getId());
+                if (item.isFailed()) {
+                    if (applied.contains(document)) superseded.add(i);
+                } else if (item.getFailureType() == null) {
+                    applied.add(document);
+                }
+            }
+            return superseded;
         }
 
         @Override

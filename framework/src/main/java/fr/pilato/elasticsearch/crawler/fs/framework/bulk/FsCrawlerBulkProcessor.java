@@ -145,7 +145,7 @@ public class FsCrawlerBulkProcessor<
     void addRetry(O request) {
         synchronized (queueLock) {
             ensureOpen();
-            bulkRequest.add(request);
+            bulkRequest.addRetry(request);
         }
     }
 

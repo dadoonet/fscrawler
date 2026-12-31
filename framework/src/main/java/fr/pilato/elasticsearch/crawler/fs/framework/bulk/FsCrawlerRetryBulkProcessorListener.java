@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.LogManager;
@@ -74,6 +75,7 @@ public class FsCrawlerRetryBulkProcessorListener<
         if (response.getItems().isEmpty()) {
             forget(request);
         }
+        Set<Integer> superseded = supersededItems(response);
         for (int position = 0; position < response.getItems().size(); position++) {
             var item = response.getItems().get(position);
             // Bulk responses preserve request order; IDs alone cannot distinguish repeated writes.
@@ -87,6 +89,10 @@ public class FsCrawlerRetryBulkProcessorListener<
             }
             Exception retryFailure = null;
             if (shouldRetry(item)) {
+                if (operation != null && superseded.contains(position)) {
+                    forgetOperation(operation);
+                    continue;
+                }
                 try {
                     if (retryItem(operation, item)) {
                         continue;
@@ -100,6 +106,11 @@ public class FsCrawlerRetryBulkProcessorListener<
             forgetOperation(operation);
             onTerminalItemFailure(executionId, request, item, retryFailure);
         }
+    }
+
+    /** Response positions where retrying a rejected operation would undo a later successful operation. */
+    protected Set<Integer> supersededItems(S response) {
+        return Set.of();
     }
 
     /**

@@ -25,6 +25,7 @@ import fr.pilato.elasticsearch.crawler.fs.FsCrawlerImpl;
 import fr.pilato.elasticsearch.crawler.fs.beans.CrawlerState;
 import fr.pilato.elasticsearch.crawler.fs.beans.FsCrawlerCheckpointFileHandler;
 import fr.pilato.elasticsearch.crawler.fs.client.ESSearchRequest;
+import fr.pilato.elasticsearch.crawler.fs.settings.FsSettings;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.Slow;
 import fr.pilato.elasticsearch.crawler.fs.test.integration.AbstractFsCrawlerITCase;
 import java.nio.file.Files;
@@ -37,7 +38,7 @@ import org.junit.jupiter.api.Test;
 @Slow
 class FsCrawlerBulkItemFailureIT extends AbstractFsCrawlerITCase {
     @Test
-    void rejectedDocumentMakesFilesystemCrawlFailWithoutRest() throws Exception {
+    void failedFilesystemCrawlRecoversAfterPipelineRepairWithoutRest() throws Exception {
         var source = Files.createDirectory(currentTestResourceDir.resolve("bug04-source"));
         String acceptedName = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12) + ".txt";
         String rejectedName = RandomizedTest.randomAsciiLettersOfLength(randomizedRandomForTests, 12) + "-rejected.txt";
@@ -57,12 +58,7 @@ class FsCrawlerBulkItemFailureIT extends AbstractFsCrawlerITCase {
         settings.getElasticsearch().setBulkSize(100);
         settings.getElasticsearch().setFlushInterval(null);
         try {
-            // One real filesystem scan; the REST gateway is explicitly disabled.
-            crawler = new FsCrawlerImpl(metadataDir, settings, 1, false);
-            crawler.start();
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(30))
-                    .until(() -> crawler.getFsParser().isClosed());
+            crawlOnce(settings);
             countTestHelper(
                     new ESSearchRequest().withIndex(settings.getElasticsearch().getIndex()), 1L, source);
             Assertions.assertThat(client.get(settings.getElasticsearch().getIndex(), acceptedName)
@@ -73,6 +69,23 @@ class FsCrawlerBulkItemFailureIT extends AbstractFsCrawlerITCase {
             Assertions.assertThat(checkpoint.getLastError()).contains("Bulk indexing failed", reason, rejectedName);
             Assertions.assertThat(checkpoint.getScanDate()).isIn(null, Instant.EPOCH);
             Assertions.assertThat(checkpoint.getScanEndTime()).isNull();
+            crawler.close();
+            crawler = null;
+
+            // Repair only the pipeline. Restart with the same files, job and checkpoint.
+            client.createPipeline(pipeline, "{\"processors\":[]}");
+            crawlOnce(settings);
+            var recovered = new FsCrawlerCheckpointFileHandler(metadataDir).read(settings.getName());
+            Assertions.assertThat(recovered.getState()).isEqualTo(CrawlerState.COMPLETED);
+            Assertions.assertThat(recovered.getLastError()).isNull();
+            Assertions.assertThat(recovered.getScanEndTime()).isAfter(Instant.EPOCH);
+            String index = settings.getElasticsearch().getIndex();
+            refresh(index);
+            var result = client.search(new ESSearchRequest().withIndex(index));
+            Assertions.assertThat(result.getTotalHits()).isEqualTo(2L);
+            Assertions.assertThat(result.getHits())
+                    .extracting(hit -> hit.getId())
+                    .containsExactlyInAnyOrder(acceptedName, rejectedName);
         } finally {
             if (crawler != null) {
                 crawler.close();
@@ -80,5 +93,13 @@ class FsCrawlerBulkItemFailureIT extends AbstractFsCrawlerITCase {
             }
             client.deletePipeline(pipeline);
         }
+    }
+
+    private void crawlOnce(FsSettings settings) throws Exception {
+        crawler = new FsCrawlerImpl(metadataDir, settings, 1, false);
+        crawler.start();
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(30))
+                .until(() -> crawler.getFsParser().isClosed());
     }
 }

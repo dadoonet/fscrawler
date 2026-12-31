@@ -263,6 +263,65 @@ class ElasticsearchBulkItemFailureTest extends AbstractFSCrawlerTestCase {
     }
 
     @Test
+    void sameIdInAnotherIndexDoesNotSuppressRetry() throws Exception {
+        String otherIndex = index + "-" + randomText().toLowerCase(Locale.ROOT);
+        WireMock.stubFor(WireMock.post(WireMock.urlPathEqualTo("/_bulk"))
+                .willReturn(WireMock.okJson(items(rejection(id), success(id).replace(index, otherIndex)))));
+        respond(items(success(id)));
+        try (var client = startClient()) {
+            client.indexRawJson(index, id, "{}", null);
+            client.indexRawJson(otherIndex, id, "{}", null);
+            client.flushAndEnsureBulkSucceeded();
+        }
+        WireMock.verify(1, WireMock.postRequestedFor(WireMock.urlPathEqualTo("/" + index + "/_bulk")));
+    }
+
+    @Test
+    void laterSuccessDoesNotHidePermanentItemFailure() throws Exception {
+        respond(items(failure(id, "mapper_parsing_exception", reason), success(id)));
+        try (var client = startClient()) {
+            client.indexRawJson(index, id, "{}", null);
+            client.indexRawJson(index, id, "{}", null);
+            Assertions.assertThatThrownBy(client::flushAndEnsureBulkSucceeded)
+                    .isInstanceOf(ElasticsearchClientException.class);
+        }
+    }
+
+    @Test
+    void rejectedWriteCannotOverwriteLaterSuccess() throws Exception {
+        assertSupersededWrite(false);
+    }
+
+    @Test
+    void rejectedWriteCannotRecreateLaterDeletion() throws Exception {
+        assertSupersededWrite(true);
+    }
+
+    private void assertSupersededWrite(boolean delete) throws Exception {
+        String scenario = randomText();
+        String later = delete ? success(id).replace("\"index\"", "\"delete\"").replace(":201", ":200") : success(id);
+        WireMock.stubFor(WireMock.post(WireMock.urlPathEqualTo("/" + index + "/_bulk"))
+                .inScenario(scenario)
+                .whenScenarioStateIs(Scenario.STARTED)
+                .willSetStateTo("ok")
+                .willReturn(WireMock.okJson(items(rejection(id), later))));
+        WireMock.stubFor(WireMock.post(WireMock.urlPathEqualTo("/" + index + "/_bulk"))
+                .inScenario(scenario)
+                .whenScenarioStateIs("ok")
+                .willReturn(WireMock.okJson(items(success(id)))));
+        try (var client = startClient()) {
+            client.indexRawJson(index, id, "{\"value\":\"" + randomText() + "\"}", null);
+            if (delete) {
+                client.delete(index, id);
+            } else {
+                client.indexRawJson(index, id, "{\"value\":\"" + randomText() + "\"}", null);
+            }
+            client.flushAndEnsureBulkSucceeded();
+        }
+        WireMock.verify(1, WireMock.postRequestedFor(WireMock.urlPathEqualTo("/" + index + "/_bulk")));
+    }
+
+    @Test
     void repeatedIdRetriesTheRejectedPayloadOnly() throws Exception {
         String first = randomText();
         String second = randomText();
