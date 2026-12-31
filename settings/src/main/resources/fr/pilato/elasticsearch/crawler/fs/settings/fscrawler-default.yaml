@@ -7,12 +7,13 @@ fs:
   #url: "/tmp/es"
   # optional: scan every 15 minutes for changes in url defined above
   #update_rate: "15m"
-  # optional: define includes and excludes; "~" and ".DS_Store" files are excluded by default if not defined below
+  # Select Word and Excel files at any depth. Skip resume.doc and names starting with ~.
   #includes:
-  #  - "*.doc"
-  #  - "*.xls"
+  #  - '*\.doc'
+  #  - '*\.xls'
   #excludes:
-  #  - "resume.doc"
+  #  - '*/resume\.doc'
+  #  - '*/~*'
   # optional: List regular expressions to match the content that should not be indexed
   #filters:
   #  - ".*foo.*"

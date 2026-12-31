@@ -31,6 +31,7 @@ public abstract class FsCrawlerBulkRequest<T extends FsCrawlerOperation<T>> {
     private static final Logger logger = LogManager.getLogger();
 
     private final List<T> operations = new ArrayList<>();
+    private int retryCount;
     private int totalByteSize = 0;
     private int maxNumberOfActions;
     private ByteSizeValue maxBulkSize;
@@ -52,7 +53,17 @@ public abstract class FsCrawlerBulkRequest<T extends FsCrawlerOperation<T>> {
     }
 
     public void add(T request) {
-        operations.add(request);
+        add(operations.size(), request);
+    }
+
+    /** The executing batch predates queued producer work. Keep its retries in response order at the front. */
+    void addRetry(T request) {
+        add(retryCount, request);
+        retryCount++;
+    }
+
+    private void add(int position, T request) {
+        operations.add(position, request);
         // There's a cost of serializing the request. We need to take it into account
         // and only compute the size if we need to.
         if (maxBulkSize != null && maxBulkSize.getBytes() > 0) {
