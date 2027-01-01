@@ -34,6 +34,7 @@ Here is a list of Local FS settings (under `fs.` prefix):
 | `fs.ignore_above`        | `FSCRAWLER_FS_IGNORE_ABOVE`        | `null`          | [Ignore above](#ignore-above)                           |
 | `fs.checksum`            | `FSCRAWLER_FS_CHECKSUM`            | `null`          | [File Checksum](#file-checksum)                         |
 | `fs.temp_dir`            | `FSCRAWLER_FS_TEMP_DIR`            | `null`          | [Temporary Directory](#temporary-directory)             |
+| `fs.use_ctime`           | `FSCRAWLER_FS_USE_CTIME`           | `false`         | [Inode change time](#inode-change-time)                 |
 | `fs.follow_symlinks`     | `FSCRAWLER_FS_FOLLOW_SYMLINKS`     | `false`         | [Follow Symlinks](#follow-symlinks)                     |
 | `fs.tika_config_path`    | `FSCRAWLER_FS_TIKA_CONFIG_PATH`    | `null`          | [Tika Config Path](#tika-config-path)                   |
 | `fs.ocr.enabled`         | `FSCRAWLER_FS_OCR_ENABLED`         | `true`          | {ref}`ocr_integration`                                  |
@@ -1034,6 +1035,23 @@ fs:
 
  Temporary files are automatically deleted after processing each document.
 ```
+
+## Inode change time
+
+When a Samba client overwrites a file and restores its original modification time,
+an incremental scan can miss the update. Enable `fs.use_ctime` to compare the inode
+change time (ctime) with the last scan when crawling a locally mounted share.
+
+```yaml
+fs:
+  url: "/mnt/samba/documents"
+  use_ctime: true
+```
+
+Metadata-only changes, such as a permissions change, can also trigger reindexing.
+The indexed `file.last_modified` field still contains the file's modification time.
+Availability depends on the filesystem as seen by the crawler. If the provider
+cannot supply Unix ctime, or if the setting is omitted, FSCrawler uses modification time.
 
 ## Follow Symlinks
 

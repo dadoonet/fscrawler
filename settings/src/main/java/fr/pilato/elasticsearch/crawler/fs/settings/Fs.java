@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.fs.settings;
 
@@ -67,6 +67,9 @@ public class Fs {
 
     @Config(defaultVal = "false")
     private boolean followSymlinks;
+
+    @Config(defaultVal = "false")
+    private boolean useCtime;
 
     @Config(defaultVal = "true")
     private boolean removeDeleted;
@@ -394,6 +397,14 @@ public class Fs {
         this.ignoreAbove = ignoreAbove;
     }
 
+    public boolean isUseCtime() {
+        return useCtime;
+    }
+
+    public void setUseCtime(boolean useCtime) {
+        this.useCtime = useCtime;
+    }
+
     public boolean isFollowSymlinks() {
         return followSymlinks;
     }
@@ -492,6 +503,7 @@ public class Fs {
                 && langDetect == fs.langDetect
                 && continueOnError == fs.continueOnError
                 && followSymlinks == fs.followSymlinks
+                && useCtime == fs.useCtime
                 && Objects.equals(url, fs.url)
                 && Objects.equals(updateRate, fs.updateRate)
                 && Objects.equals(includes, fs.includes)
@@ -537,6 +549,7 @@ public class Fs {
                 ocr,
                 ignoreAbove,
                 followSymlinks,
+                useCtime,
                 tikaConfigPath,
                 tempDir,
                 provider,
@@ -570,7 +583,8 @@ public class Fs {
                 + continueOnError + ", ocr="
                 + ocr + ", ignoreAbove="
                 + ignoreAbove + ", followSymlinks="
-                + followSymlinks + ", tikaConfigPath='"
+                + followSymlinks + ", useCtime="
+                + useCtime + ", tikaConfigPath='"
                 + tikaConfigPath + '\'' + ", tempDir='"
                 + tempDir + '\'' + ", provider='"
                 + provider + '\'' + ", providers="

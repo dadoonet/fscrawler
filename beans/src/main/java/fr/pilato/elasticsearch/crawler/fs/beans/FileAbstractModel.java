@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.fs.beans;
 
@@ -33,6 +33,7 @@ public class FileAbstractModel {
     private final boolean file;
     private final boolean directory;
     private final Instant lastModifiedDate;
+    private final Instant changeTime;
     private final Instant creationDate;
     private final Instant accessDate;
     private final String path;
@@ -60,6 +61,41 @@ public class FileAbstractModel {
             int permissions,
             List<FileAcl> acls,
             String aclHash) {
+        this(
+                name,
+                file,
+                lastModifiedDate,
+                creationDate,
+                accessDate,
+                extension,
+                path,
+                fullpath,
+                size,
+                owner,
+                group,
+                permissions,
+                acls,
+                aclHash,
+                null);
+    }
+
+    public FileAbstractModel(
+            String name,
+            boolean file,
+            Instant lastModifiedDate,
+            Instant creationDate,
+            Instant accessDate,
+            String extension,
+            String path,
+            String fullpath,
+            long size,
+            String owner,
+            String group,
+            int permissions,
+            List<FileAcl> acls,
+            String aclHash,
+            Instant changeTime) {
+        this.changeTime = changeTime;
         this.name = name;
         this.file = file;
         this.directory = !file;
@@ -91,6 +127,10 @@ public class FileAbstractModel {
 
     public Instant getLastModifiedDate() {
         return lastModifiedDate;
+    }
+
+    public Instant getChangeTime() {
+        return changeTime;
     }
 
     public Instant getCreationDate() {

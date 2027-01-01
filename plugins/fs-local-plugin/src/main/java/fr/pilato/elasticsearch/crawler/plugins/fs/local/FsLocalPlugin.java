@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.plugins.fs.local;
 
@@ -37,6 +37,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -210,9 +212,10 @@ public class FsLocalPlugin extends FsCrawlerPlugin {
 
             String separator = FsCrawlerUtil.getPathSeparator(fsSettings.getFs().getUrl());
 
+            boolean isFile = file.isFile();
             return new FileAbstractModel(
                     file.getName(),
-                    file.isFile(),
+                    isFile,
                     FsCrawlerUtil.getModificationTime(file),
                     FsCrawlerUtil.getCreationTime(file),
                     FsCrawlerUtil.getLastAccessTime(file),
@@ -224,7 +227,17 @@ public class FsLocalPlugin extends FsCrawlerPlugin {
                     FsCrawlerUtil.getGroupName(file),
                     FsCrawlerUtil.getFilePermissions(file),
                     fileAcls,
-                    FsCrawlerUtil.computeAclHash(fileAcls));
+                    FsCrawlerUtil.computeAclHash(fileAcls),
+                    isFile && fsSettings.getFs().isUseCtime() ? readChangeTime(file.toPath()) : null);
+        }
+
+        private Instant readChangeTime(Path path) {
+            try {
+                return ((FileTime) Files.getAttribute(path, "unix:ctime")).toInstant();
+            } catch (IOException | UnsupportedOperationException | IllegalArgumentException | SecurityException e) {
+                logger.trace("Could not read inode change time for {}", path, e);
+                return null;
+            }
         }
 
         private String resolveSeparator(String path, String separator) {

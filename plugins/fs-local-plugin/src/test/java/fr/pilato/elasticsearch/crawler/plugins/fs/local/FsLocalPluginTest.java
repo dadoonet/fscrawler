@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.plugins.fs.local;
 
@@ -34,7 +34,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Locale;
@@ -42,6 +44,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -85,6 +88,29 @@ class FsLocalPluginTest extends AbstractFSCrawlerTestCase {
         Files.delete(tempFile1);
         Files.delete(tempFile2);
         Files.delete(tempDir);
+    }
+
+    @Test
+    void readsInodeChangeTimeOnlyWhenEnabled() throws Exception {
+        Path dir = Files.createDirectory(testTmpDir.resolve(randomValue()));
+        Assumptions.assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("unix"));
+        Path file = Files.createFile(dir.resolve(randomValue()));
+        Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(Duration.ofDays(1))));
+        Instant mtime = Files.getLastModifiedTime(file).toInstant();
+        Instant ctime = ((FileTime) Files.getAttribute(file, "unix:ctime")).toInstant();
+        Assertions.assertThat(ctime).isAfter(mtime);
+
+        FileAbstractModel byDefault =
+                localPlugin.getFiles(dir.toString()).iterator().next();
+        Assertions.assertThat(byDefault.getChangeTime()).isNull();
+        Assertions.assertThat(byDefault.getLastModifiedDate()).isEqualTo(mtime);
+
+        Path config = Files.writeString(testTmpDir.resolve(randomValue() + ".yaml"), "fs:\n  use_ctime: true\n");
+        localPlugin.start(FsSettingsLoader.load(config));
+        FileAbstractModel enabled =
+                localPlugin.getFiles(dir.toString()).iterator().next();
+        Assertions.assertThat(enabled.getChangeTime()).isEqualTo(ctime);
+        Assertions.assertThat(enabled.getLastModifiedDate()).isEqualTo(mtime);
     }
 
     @Test
