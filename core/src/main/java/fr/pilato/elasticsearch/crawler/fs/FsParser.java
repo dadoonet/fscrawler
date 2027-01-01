@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.fs;
 
@@ -1256,7 +1256,11 @@ public class FsParser implements Runnable, AutoCloseable {
             FileAbstractModel child, Instant lastScanDate, String filename, String filepath)
             throws NoSuchAlgorithmException {
         // EPOCH is the fresh-scan sentinel, so every file must be indexed regardless of its timestamp.
-        if (Instant.EPOCH.equals(lastScanDate) || child.getLastModifiedDate().isAfter(lastScanDate)) {
+        if (Instant.EPOCH.equals(lastScanDate)) {
+            return true;
+        }
+        Instant changeTime = child.getChangeTime();
+        if ((changeTime != null ? changeTime : child.getLastModifiedDate()).isAfter(lastScanDate)) {
             return true;
         }
         if (child.getCreationDate() != null && child.getCreationDate().isAfter(lastScanDate)) {

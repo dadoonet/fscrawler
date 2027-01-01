@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  *
- * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2026
+ * Made from 🇫🇷🇪🇺 with ❤️ - 2011-2027
  */
 package fr.pilato.elasticsearch.crawler.fs;
 
@@ -28,10 +28,41 @@ import fr.pilato.elasticsearch.crawler.fs.settings.FsSettingsLoader;
 import fr.pilato.elasticsearch.crawler.fs.test.framework.AbstractFSCrawlerTestCase;
 import java.lang.reflect.Method;
 import java.time.Instant;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class FsParserFileChangeTest extends AbstractFSCrawlerTestCase {
+
+    @Test
+    void incremental_scan_uses_ctime_when_supplied() throws Exception {
+        FsSettings settings = FsSettingsLoader.load();
+        settings.setName(jobName);
+        settings.getFs().setJsonSupport(true);
+        FsParser parser = new FsParser(settings, testTmpDir, null, null, 1, false, null);
+        Instant checkpoint = Instant.now();
+        Instant older = checkpoint.minusSeconds(1);
+        Instant ctime = checkpoint.plusSeconds(1);
+        FileAbstractModel file =
+                new FileAbstractModel(
+                        jobName, true, older, older, null, null, null, null, 0, null, null, 0, null, null) {
+                    public Instant getChangeTime() {
+                        return ctime;
+                    }
+                };
+        Method shouldIndex = FsParser.class.getDeclaredMethod(
+                "shouldIndexBecauseOfChanges", FileAbstractModel.class, Instant.class, String.class, String.class);
+        shouldIndex.setAccessible(true);
+        assertThat(shouldIndex.invoke(parser, file, checkpoint, jobName, null)).isEqualTo(true);
+        assertThat(shouldIndex.invoke(parser, file, ctime, jobName, null)).isEqualTo(false);
+
+        FileAbstractModel withoutCtime =
+                new FileAbstractModel(jobName, true, older, null, null, null, null, null, 0, null, null, 0, null, null);
+        assertThat(shouldIndex.invoke(parser, withoutCtime, older.minusSeconds(1), jobName, null))
+                .isEqualTo(true);
+        assertThat(shouldIndex.invoke(parser, withoutCtime, older, jobName, null))
+                .isEqualTo(false);
+    }
 
     @ParameterizedTest
     @ValueSource(longs = {0, -1})
